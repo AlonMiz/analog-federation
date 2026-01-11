@@ -332,11 +332,11 @@ analog-federation/
 │   │   └── federation.d.ts        # Type declarations for remotes
 │   └── vite.config.ts
 ├── remote-ng/               # Angular + AnalogJS remote
+│   ├── element.mjs                # Angular Elements registration (outside src/)
 │   ├── src/
-│   │   ├── app/
-│   │   │   └── widget/
-│   │   │       └── widget.component.ts
-│   │   └── element.ts             # Angular Elements registration
+│   │   └── app/
+│   │       └── widget/
+│   │           └── widget.component.ts
 │   └── vite.config.ts
 ├── remote-react/            # React + Vite remote
 │   ├── src/
