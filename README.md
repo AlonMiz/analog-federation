@@ -1,95 +1,311 @@
-# AnalogFederation
+# Nx Vite Module Federation Demo
 
-<a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
+This is a demonstration of **Vite Module Federation** in an **Nx monorepo** with:
+- **Host**: Angular + AnalogJS (Vite-powered, CSR only)
+- **Remote NG**: Angular + AnalogJS with Angular Elements
+- **Remote React**: React + Vite
 
-✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.
+## Architecture
 
-Run `npx nx graph` to visually explore what got created. Now, let's get you up to speed!
-
-## Run tasks
-
-To run tasks with Nx use:
-
-```sh
-npx nx <target> <project-name>
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                         HOST (port 4200)                        │
+│                    Angular + AnalogJS + Vite                    │
+│                                                                 │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │                    /mfe page                             │   │
+│  │  ┌─────────────────────┐  ┌─────────────────────────┐   │   │
+│  │  │   React Remote      │  │   Angular Remote        │   │   │
+│  │  │   (port 4202)       │  │   (port 4201)           │   │   │
+│  │  │                     │  │                         │   │   │
+│  │  │   mount() function  │  │   <remote-ng-widget>    │   │   │
+│  │  │   exposed via MF    │  │   Custom Element        │   │   │
+│  │  └─────────────────────┘  └─────────────────────────┘   │   │
+│  └─────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-For example:
+## Quick Start
 
-```sh
-npx nx build myproject
+### Prerequisites
+- Node.js 18+
+- npm (NOT pnpm or yarn)
+
+### Installation
+
+```bash
+npm install
 ```
 
-These targets are either [inferred automatically](https://nx.dev/concepts/inferred-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or defined in the `project.json` or `package.json` files.
+### Running All Apps
 
-[More about running tasks in the docs &raquo;](https://nx.dev/features/run-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+Run all three applications simultaneously:
 
-## Add new projects
-
-While you could add new projects to your workspace manually, you might want to leverage [Nx plugins](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) and their [code generation](https://nx.dev/features/generate-code?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) feature.
-
-To install a new plugin you can use the `nx add` command. Here's an example of adding the React plugin:
-```sh
-npx nx add @nx/react
+```bash
+npm start
+# or
+npx nx run-many --target=serve --projects=host,remote-ng,remote-react --parallel=3
 ```
 
-Use the plugin's generator to create new projects. For example, to create a new React app or library:
+### Running Individual Apps
 
-```sh
-# Generate an app
-npx nx g @nx/react:app demo
+```bash
+# Host (port 4200)
+npm run start:host
 
-# Generate a library
-npx nx g @nx/react:lib some-lib
+# Angular Remote (port 4201)
+npm run start:remote-ng
+
+# React Remote (port 4202)
+npm run start:remote-react
 ```
 
-You can use `npx nx list` to get a list of installed plugins. Then, run `npx nx list <plugin-name>` to learn about more specific capabilities of a particular plugin. Alternatively, [install Nx Console](https://nx.dev/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) to browse plugins and generators in your IDE.
+## Ports
 
-[Learn more about Nx plugins &raquo;](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) | [Browse the plugin registry &raquo;](https://nx.dev/plugin-registry?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+| Application   | Port | URL                          |
+|---------------|------|------------------------------|
+| Host          | 4200 | http://localhost:4200        |
+| Remote NG     | 4201 | http://localhost:4201        |
+| Remote React  | 4202 | http://localhost:4202        |
 
-## Set up CI!
+## Remote Entry URLs
 
-### Step 1
+The remotes expose their modules via these entry points:
 
-To connect to Nx Cloud, run the following command:
+- **Angular Remote**: http://localhost:4201/remoteEntry.js
+- **React Remote**: http://localhost:4202/remoteEntry.js
 
-```sh
-npx nx connect
+## How Federation is Wired
+
+### Remote React (`remote-react`)
+
+Exposes a `mount` function that can render a React component into any DOM element:
+
+```typescript
+// remote-react/src/mount.tsx
+export function mount(el: HTMLElement, props?: { title?: string }): () => void
 ```
 
-Connecting to Nx Cloud ensures a [fast and scalable CI](https://nx.dev/ci/intro/why-nx-cloud?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) pipeline. It includes features such as:
-
-- [Remote caching](https://nx.dev/ci/features/remote-cache?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task distribution across multiple machines](https://nx.dev/ci/features/distribute-task-execution?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Automated e2e test splitting](https://nx.dev/ci/features/split-e2e-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task flakiness detection and rerunning](https://nx.dev/ci/features/flaky-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-### Step 2
-
-Use the following command to configure a CI workflow for your workspace:
-
-```sh
-npx nx g ci-workflow
+**Vite Config:**
+```typescript
+federation({
+  name: 'remoteReact',
+  filename: 'remoteEntry.js',
+  exposes: {
+    './mount': './src/mount.tsx',
+  },
+  shared: {
+    react: { singleton: true },
+    'react-dom': { singleton: true },
+  },
+})
 ```
 
-[Learn more about Nx on CI](https://nx.dev/ci/intro/ci-with-nx#ready-get-started-with-your-provider?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+### Remote NG (`remote-ng`)
 
-## Install Nx Console
+Exposes an Angular Element (Custom Element) that can be used in any HTML:
 
-Nx Console is an editor extension that enriches your developer experience. It lets you run tasks, generate code, and improves code autocompletion in your IDE. It is available for VSCode and IntelliJ.
+```typescript
+// remote-ng/src/element.ts
+export async function registerElement(): Promise<void>
+// Registers <remote-ng-widget title="...">
+```
 
-[Install Nx Console &raquo;](https://nx.dev/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+**Vite Config:**
+```typescript
+federation({
+  name: 'remoteNg',
+  filename: 'remoteEntry.js',
+  exposes: {
+    './element': './src/element.ts',
+  },
+  shared: {
+    '@angular/core': { singleton: true },
+    '@angular/common': { singleton: true },
+    // ... other Angular packages
+  },
+})
+```
 
-## Useful links
+### Host (`host`)
 
-Learn more:
+Consumes both remotes dynamically:
 
-- [Learn about Nx on CI](https://nx.dev/ci/intro/ci-with-nx?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Releasing Packages with Nx release](https://nx.dev/features/manage-releases?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [What are Nx plugins?](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+```typescript
+federation({
+  name: 'host',
+  remotes: {
+    remoteNg: {
+      type: 'module',
+      name: 'remoteNg',
+      entry: 'http://localhost:4201/remoteEntry.js',
+    },
+    remoteReact: {
+      type: 'module',
+      name: 'remoteReact',
+      entry: 'http://localhost:4202/remoteEntry.js',
+    },
+  },
+  shared: {
+    // Shares both Angular and React dependencies
+  },
+})
+```
 
-And join the Nx community:
-- [Discord](https://go.nx.dev/community)
-- [Follow us on X](https://twitter.com/nxdevtools) or [LinkedIn](https://www.linkedin.com/company/nrwl)
-- [Our Youtube channel](https://www.youtube.com/@nxdevtools)
-- [Our blog](https://nx.dev/blog?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+## Verification Steps
+
+### 1. Check Remote Entries
+
+After starting all apps, verify the remote entries are accessible:
+
+```bash
+curl http://localhost:4201/remoteEntry.js
+curl http://localhost:4202/remoteEntry.js
+```
+
+### 2. Check Browser DevTools
+
+1. Open http://localhost:4200
+2. Navigate to the MFE page (/mfe)
+3. Open DevTools → Network tab
+4. Verify requests to:
+   - `http://localhost:4201/remoteEntry.js`
+   - `http://localhost:4202/remoteEntry.js`
+
+### 3. Verify React Singleton
+
+If React is properly shared as a singleton, you should NOT see:
+- "Invalid hook call" errors
+- Multiple React instances warning
+
+Check in DevTools Console for any React-related errors.
+
+### 4. Verify Angular Remote
+
+The `<remote-ng-widget>` custom element should:
+- Render with the title passed from the host
+- Display styled content from the Angular remote
+
+## Common Failure Modes
+
+### 1. Duplicate React Instances
+
+**Symptom:** "Invalid hook call" error
+
+**Cause:** React is not properly shared as a singleton
+
+**Solution:** Ensure both host and remote have matching shared config:
+```typescript
+shared: {
+  react: { singleton: true },
+  'react-dom': { singleton: true },
+}
+```
+
+### 2. Angular Version Mismatch
+
+**Symptom:** Runtime errors about missing providers or incompatible versions
+
+**Cause:** Host and remote using different Angular versions
+
+**Solution:** Ensure all apps use the same Angular version in `package.json`
+
+### 3. Remote Entry Not Found
+
+**Symptom:** 404 errors for remoteEntry.js
+
+**Cause:** Remote app not running or wrong port
+
+**Solution:** 
+1. Ensure all remotes are running
+2. Check port configuration in vite.config.ts
+3. Verify CORS is enabled on remotes
+
+### 4. Custom Element Not Defined
+
+**Symptom:** `<remote-ng-widget>` renders as empty/unknown element
+
+**Cause:** `registerElement()` not called before rendering
+
+**Solution:** Ensure the element registration happens before the template renders:
+```typescript
+async ngOnInit() {
+  const { registerElement } = await import('remoteNg/element');
+  await registerElement();
+}
+```
+
+### 5. Zone.js Conflicts
+
+**Symptom:** Change detection issues in Angular remote
+
+**Cause:** Multiple zone.js instances
+
+**Solution:** Share zone.js as singleton:
+```typescript
+shared: {
+  'zone.js': { singleton: true },
+}
+```
+
+## Project Structure
+
+```
+analog-federation/
+├── host/                    # Host Angular + AnalogJS app
+│   ├── src/
+│   │   ├── app/
+│   │   │   └── pages/
+│   │   │       ├── (home).page.ts
+│   │   │       └── mfe.page.ts    # MFE integration page
+│   │   └── federation.d.ts        # Type declarations for remotes
+│   └── vite.config.ts
+├── remote-ng/               # Angular + AnalogJS remote
+│   ├── src/
+│   │   ├── app/
+│   │   │   └── widget/
+│   │   │       └── widget.component.ts
+│   │   └── element.ts             # Angular Elements registration
+│   └── vite.config.ts
+├── remote-react/            # React + Vite remote
+│   ├── src/
+│   │   ├── app/
+│   │   │   └── app.tsx
+│   │   └── mount.tsx              # Mount function for federation
+│   └── vite.config.mts
+├── package.json
+├── nx.json
+└── README.md
+```
+
+## Nx Commands Reference
+
+```bash
+# Serve all apps
+npx nx run-many --target=serve --projects=host,remote-ng,remote-react --parallel=3
+
+# Build all apps
+npx nx run-many --target=build --projects=host,remote-ng,remote-react
+
+# Lint all apps
+npx nx run-many --target=lint --all
+
+# Test all apps
+npx nx run-many --target=test --all
+
+# Show project graph
+npx nx graph
+```
+
+## Technology Stack
+
+- **Nx**: 22.3.3
+- **Angular**: 21.0.0
+- **AnalogJS**: 2.2.1
+- **React**: 19.0.0
+- **Vite**: 7.0.0
+- **@module-federation/vite**: 1.9.4
+
+## License
+
+MIT
