@@ -6,24 +6,22 @@ import { nxViteTsPaths } from '@nx/vite/plugins/nx-tsconfig-paths.plugin';
 import { federation } from '@module-federation/vite';
 import * as path from 'path';
 
-// Custom plugin to ensure remoteEntry.js is served correctly
-// This plugin intercepts requests for remoteEntry.js and rewrites them
-// to the virtual module path before Vite's SPA fallback can catch them
+// WORKAROUND: Custom plugin to serve remoteEntry.js correctly
+// AnalogJS's SPA fallback intercepts /remoteEntry.js and returns index.html
+// This middleware rewrites the URL to the virtual module path before that happens
+// See issues/ISSUE_002_REMOTE_ENTRY_SPA_FALLBACK.md
 function serveRemoteEntry(): Plugin {
   return {
     name: 'serve-remote-entry',
     enforce: 'pre',
     configureServer(server) {
-      // Insert middleware at the beginning of the stack
       server.middlewares.stack.unshift({
         route: '',
         handle: (req: any, res: any, next: any) => {
-          // Check if this is a request for remoteEntry.js
           if (
             req.url === '/remoteEntry.js' ||
             req.url?.startsWith('/remoteEntry.js?')
           ) {
-            // Rewrite to the virtual module path that federation plugin creates
             req.url = '/@id/virtual:mf-REMOTE_ENTRY_ID';
           }
           next();
@@ -71,16 +69,18 @@ export default defineConfig(({ mode, command }) => {
       ],
     },
     plugins: [
-      // Custom middleware to serve remoteEntry.js
+      // WORKAROUND: Serve remoteEntry.js correctly (AnalogJS SPA fallback issue)
       serveRemoteEntry(),
       // Federation plugin
       federation({
         name: 'remoteNg',
         filename: 'remoteEntry.js',
         exposes: {
-          './element': path.resolve(__dirname, 'element.mjs'),
+          // Expose a plain JavaScript file to avoid Angular compiler cross-origin issues
+          './element': path.resolve(__dirname, 'src/element.js'),
         },
-        // In dev mode, disable sharing to avoid Vite cache conflicts
+        // WORKAROUND: Disable shared deps in dev mode to avoid 504 Outdated Optimize Dep errors
+        // See issues/ISSUE_001_504_OUTDATED_OPTIMIZE_DEP.md
         shared: isDev
           ? {}
           : {
@@ -115,10 +115,6 @@ export default defineConfig(({ mode, command }) => {
         static: false,
         prerender: {
           routes: [],
-        },
-        vite: {
-          // Include element.ts in Angular compilation
-          include: ['src/element.ts'],
         },
       }),
       nxViteTsPaths(),

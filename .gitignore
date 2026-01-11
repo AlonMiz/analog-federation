@@ -44,3 +44,6 @@ Thumbs.db
 .angular
 
 vite.config.*.timestamp*
+
+# Module Federation temp files
+.__mf__temp

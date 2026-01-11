@@ -1,5 +1,5 @@
-// Element registration module
-// This file directly imports the widget component and registers it as a custom element
+// Element registration module - plain JavaScript to avoid Angular compiler issues
+// This file dynamically imports the Angular-compiled widget component
 
 import 'zone.js';
 
@@ -14,20 +14,22 @@ async function doRegister() {
   // Check if already registered
   if (customElements.get('remote-ng-widget')) {
     registered = true;
+    console.log('remote-ng-widget already registered');
     return;
   }
 
   try {
-    // Dynamically import Angular dependencies
-    const [
-      { createApplication },
-      { createCustomElement },
-      { WidgetComponent }
-    ] = await Promise.all([
-      import('@angular/platform-browser'),
-      import('@angular/elements'),
-      import('./src/app/widget/widget.component.ts')
-    ]);
+    // Dynamic imports to get Angular-compiled modules
+    const { createApplication } = await import('@angular/platform-browser');
+    const { createCustomElement } = await import('@angular/elements');
+    const { WidgetComponent } = await import('./app/widget/widget.component');
+
+    console.log('WidgetComponent:', WidgetComponent);
+    console.log('WidgetComponent.ɵcmp:', WidgetComponent?.ɵcmp);
+
+    if (!WidgetComponent || !WidgetComponent.ɵcmp) {
+      throw new Error('WidgetComponent is not properly compiled. Missing ɵcmp metadata.');
+    }
 
     const app = await createApplication({
       providers: [],
@@ -54,4 +56,5 @@ export function registerElement() {
   return registrationPromise;
 }
 
+// Also export as default for flexibility
 export default registerElement;

@@ -63,8 +63,8 @@ export default defineConfig(({ mode, command }) => {
             entryGlobalName: 'remoteReact',
           },
         },
-        // In dev mode, disable sharing to avoid Vite cache conflicts
-        // Each app will load its own copy of dependencies
+        // WORKAROUND: Disable shared deps in dev mode to avoid 504 Outdated Optimize Dep errors
+        // See issues/ISSUE_001_504_OUTDATED_OPTIMIZE_DEP.md
         shared: isDev
           ? {}
           : {

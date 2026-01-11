@@ -10,7 +10,9 @@
   "include": [
     "src/**/*.d.ts",
     "src/app/pages/**/*.page.ts",
-    "src/server/middleware/**/*.ts"
+    "src/server/middleware/**/*.ts",
+    "src/app/widget/**/*.ts",
+    "src/element.js"
   ],
   "exclude": ["**/*.test.ts", "**/*.spec.ts"]
 }

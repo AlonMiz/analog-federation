@@ -1,37 +1,10 @@
 /// <reference types='vitest' />
-import { defineConfig, Plugin } from 'vite';
+import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { nxViteTsPaths } from '@nx/vite/plugins/nx-tsconfig-paths.plugin';
 import { nxCopyAssetsPlugin } from '@nx/vite/plugins/nx-copy-assets.plugin';
 import { federation } from '@module-federation/vite';
 import * as path from 'path';
-
-// Custom plugin to ensure remoteEntry.js is served correctly
-// This plugin intercepts requests for remoteEntry.js and rewrites them
-// to the virtual module path before Vite's SPA fallback can catch them
-function serveRemoteEntry(): Plugin {
-  return {
-    name: 'serve-remote-entry',
-    enforce: 'pre',
-    configureServer(server) {
-      // Insert middleware at the beginning of the stack
-      server.middlewares.stack.unshift({
-        route: '',
-        handle: (req: any, res: any, next: any) => {
-          // Check if this is a request for remoteEntry.js
-          if (
-            req.url === '/remoteEntry.js' ||
-            req.url?.startsWith('/remoteEntry.js?')
-          ) {
-            // Rewrite to the virtual module path that federation plugin creates
-            req.url = '/@id/virtual:mf-REMOTE_ENTRY_ID';
-          }
-          next();
-        },
-      });
-    },
-  };
-}
 
 export default defineConfig(({ command }) => {
   // In dev mode, don't share dependencies to avoid Vite cache conflicts
@@ -59,8 +32,6 @@ export default defineConfig(({ command }) => {
       include: ['react', 'react-dom'],
     },
     plugins: [
-      // Custom middleware to serve remoteEntry.js
-      serveRemoteEntry(),
       // Federation plugin
       federation({
         name: 'remoteReact',
@@ -68,7 +39,8 @@ export default defineConfig(({ command }) => {
         exposes: {
           './mount': path.resolve(__dirname, 'src/mount.ts'),
         },
-        // In dev mode, disable sharing to avoid Vite cache conflicts
+        // WORKAROUND: Disable shared deps in dev mode to avoid 504 Outdated Optimize Dep errors
+        // See issues/ISSUE_001_504_OUTDATED_OPTIMIZE_DEP.md
         shared: isDev
           ? {}
           : {

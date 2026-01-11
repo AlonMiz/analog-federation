@@ -114,7 +114,6 @@ export class MfePageComponent implements OnInit, AfterViewInit, OnDestroy {
   private async loadAngularRemote(): Promise<void> {
     try {
       const remoteNg = await import('remoteNg/element');
-      console.log(JSON.stringify(remoteNg));
       await remoteNg.registerElement();
       console.log('Angular remote element registered');
     } catch (error) {
