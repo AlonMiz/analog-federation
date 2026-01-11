@@ -1,9 +1,77 @@
 # Nx Vite Module Federation Demo
 
-This is a demonstration of **Vite Module Federation** in an **Nx monorepo** with:
+This is a **working demonstration** of **Vite Module Federation** in an **Nx monorepo** with:
 - **Host**: Angular + AnalogJS (Vite-powered, CSR only)
 - **Remote NG**: Angular + AnalogJS with Angular Elements
 - **Remote React**: React + Vite
+
+## ✅ Status: Working
+
+Both React and Angular remotes are successfully loaded and rendered in the host application via Module Federation.
+
+## Key Implementation Details
+
+### Workaround for Vite Dev Server Cache Conflicts
+
+The `@module-federation/vite` plugin can cause **"504 Outdated Optimize Dep"** errors when shared dependencies are enabled in dev mode. The solution is to **disable shared dependencies in dev mode**:
+
+```typescript
+// In vite.config.ts
+const isDev = command === 'serve';
+
+federation({
+  // ...
+  shared: isDev ? {} : {
+    // shared deps only in production
+  },
+})
+```
+
+### Workaround for remoteEntry.js Routing
+
+AnalogJS's SPA fallback middleware intercepts requests for `/remoteEntry.js` and returns `index.html`. The solution is to add a custom middleware that rewrites the request before the SPA fallback:
+
+```typescript
+function serveRemoteEntry(): Plugin {
+  return {
+    name: 'serve-remote-entry',
+    enforce: 'pre',
+    configureServer(server) {
+      server.middlewares.stack.unshift({
+        route: '',
+        handle: (req, res, next) => {
+          if (req.url === '/remoteEntry.js' || req.url?.startsWith('/remoteEntry.js?')) {
+            req.url = '/@id/virtual:mf-REMOTE_ENTRY_ID';
+          }
+          next();
+        },
+      });
+    },
+  };
+}
+```
+
+### Workaround for Angular Compiler Stripping TypeScript Files
+
+The Angular Vite plugin strips content from TypeScript files that don't contain Angular decorators. The solution is to place the element registration in a `.mjs` file outside the `src/` directory:
+
+```javascript
+// remote-ng/element.mjs
+import 'zone.js';
+
+export async function registerElement() {
+  const [
+    { createApplication },
+    { createCustomElement },
+    { WidgetComponent }
+  ] = await Promise.all([
+    import('@angular/platform-browser'),
+    import('@angular/elements'),
+    import('./src/app/widget/widget.component.ts')
+  ]);
+  // ... register custom element
+}
+```
 
 ## Architecture
 
@@ -82,7 +150,7 @@ The remotes expose their modules via these entry points:
 Exposes a `mount` function that can render a React component into any DOM element:
 
 ```typescript
-// remote-react/src/mount.tsx
+// remote-react/src/mount.ts
 export function mount(el: HTMLElement, props?: { title?: string }): () => void
 ```
 
@@ -92,7 +160,7 @@ federation({
   name: 'remoteReact',
   filename: 'remoteEntry.js',
   exposes: {
-    './mount': './src/mount.tsx',
+    './mount': './src/mount.ts',
   },
   shared: {
     react: { singleton: true },
@@ -105,21 +173,24 @@ federation({
 
 Exposes an Angular Element (Custom Element) that can be used in any HTML:
 
-```typescript
-// remote-ng/src/element.ts
+```javascript
+// remote-ng/element.mjs (placed outside src/ to avoid Angular compiler stripping)
 export async function registerElement(): Promise<void>
 // Registers <remote-ng-widget title="...">
 ```
 
 **Vite Config:**
 ```typescript
+const isDev = command === 'serve';
+
 federation({
   name: 'remoteNg',
   filename: 'remoteEntry.js',
   exposes: {
-    './element': './src/element.ts',
+    './element': path.resolve(__dirname, 'element.mjs'),
   },
-  shared: {
+  // Shared deps disabled in dev mode to avoid cache conflicts
+  shared: isDev ? {} : {
     '@angular/core': { singleton: true },
     '@angular/common': { singleton: true },
     // ... other Angular packages
@@ -271,10 +342,11 @@ analog-federation/
 │   ├── src/
 │   │   ├── app/
 │   │   │   └── app.tsx
-│   │   └── mount.tsx              # Mount function for federation
+│   │   └── mount.ts               # Mount function for federation (non-JSX)
 │   └── vite.config.mts
 ├── package.json
 ├── nx.json
+├── ISSUE_REPORT.md          # Known issues with @module-federation/vite
 └── README.md
 ```
 

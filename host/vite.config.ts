@@ -6,7 +6,10 @@ import { nxViteTsPaths } from '@nx/vite/plugins/nx-tsconfig-paths.plugin';
 import { federation } from '@module-federation/vite';
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
+  // In dev mode, don't share dependencies to avoid Vite cache conflicts
+  const isDev = command === 'serve';
+
   return {
     root: __dirname,
     cacheDir: `../node_modules/.vite/host`,
@@ -23,18 +26,27 @@ export default defineConfig(({ mode }) => {
       origin: 'http://localhost:4200',
       cors: true,
       fs: {
-        allow: ['.'],
+        allow: ['..'],
+        strict: false,
       },
     },
+    optimizeDeps: {
+      // Exclude federation virtual modules from optimization
+      exclude: ['@module-federation/vite', '@module-federation/runtime'],
+      // Include shared dependencies to ensure they're pre-bundled
+      include: [
+        '@angular/core',
+        '@angular/common',
+        '@angular/router',
+        '@angular/platform-browser',
+        'rxjs',
+        'zone.js',
+        'react',
+        'react-dom',
+      ],
+    },
     plugins: [
-      analog({
-        ssr: false,
-        static: false,
-        prerender: {
-          routes: [],
-        },
-      }),
-      nxViteTsPaths(),
+      // Federation plugin MUST come first to handle remotes before SPA routing
       federation({
         name: 'host',
         remotes: {
@@ -51,41 +63,53 @@ export default defineConfig(({ mode }) => {
             entryGlobalName: 'remoteReact',
           },
         },
-        shared: {
-          '@angular/core': {
-            singleton: true,
-            requiredVersion: '^21.0.0',
-          },
-          '@angular/common': {
-            singleton: true,
-            requiredVersion: '^21.0.0',
-          },
-          '@angular/router': {
-            singleton: true,
-            requiredVersion: '^21.0.0',
-          },
-          '@angular/platform-browser': {
-            singleton: true,
-            requiredVersion: '^21.0.0',
-          },
-          rxjs: {
-            singleton: true,
-            requiredVersion: '^7.8.0',
-          },
-          'zone.js': {
-            singleton: true,
-            requiredVersion: '^0.15.0',
-          },
-          react: {
-            singleton: true,
-            requiredVersion: '^19.0.0',
-          },
-          'react-dom': {
-            singleton: true,
-            requiredVersion: '^19.0.0',
-          },
+        // In dev mode, disable sharing to avoid Vite cache conflicts
+        // Each app will load its own copy of dependencies
+        shared: isDev
+          ? {}
+          : {
+              '@angular/core': {
+                singleton: true,
+                requiredVersion: '^21.0.0',
+              },
+              '@angular/common': {
+                singleton: true,
+                requiredVersion: '^21.0.0',
+              },
+              '@angular/router': {
+                singleton: true,
+                requiredVersion: '^21.0.0',
+              },
+              '@angular/platform-browser': {
+                singleton: true,
+                requiredVersion: '^21.0.0',
+              },
+              rxjs: {
+                singleton: true,
+                requiredVersion: '^7.8.0',
+              },
+              'zone.js': {
+                singleton: true,
+                requiredVersion: '^0.15.0',
+              },
+              react: {
+                singleton: true,
+                requiredVersion: '^19.0.0',
+              },
+              'react-dom': {
+                singleton: true,
+                requiredVersion: '^19.0.0',
+              },
+            },
+      }),
+      analog({
+        ssr: false,
+        static: false,
+        prerender: {
+          routes: [],
         },
       }),
+      nxViteTsPaths(),
     ],
     test: {
       globals: true,

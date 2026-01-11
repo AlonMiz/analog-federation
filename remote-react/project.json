@@ -4,6 +4,50 @@
   "sourceRoot": "remote-react/src",
   "projectType": "application",
   "tags": [],
-  "// targets": "to see all targets run: nx show project remote-react --web",
-  "targets": {}
+  "targets": {
+    "build": {
+      "executor": "@nx/vite:build",
+      "outputs": ["{options.outputPath}"],
+      "defaultConfiguration": "production",
+      "options": {
+        "outputPath": "dist/remote-react"
+      },
+      "configurations": {
+        "development": {
+          "mode": "development"
+        },
+        "production": {
+          "mode": "production"
+        }
+      }
+    },
+    "serve": {
+      "executor": "@nx/vite:dev-server",
+      "continuous": true,
+      "defaultConfiguration": "development",
+      "options": {
+        "buildTarget": "remote-react:build",
+        "port": 4202
+      },
+      "configurations": {
+        "development": {
+          "buildTarget": "remote-react:build:development",
+          "hmr": true
+        },
+        "production": {
+          "buildTarget": "remote-react:build:production"
+        }
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@nx/vite:test",
+      "outputs": ["{options.reportsDirectory}"],
+      "options": {
+        "reportsDirectory": "../coverage/remote-react"
+      }
+    }
+  }
 }
