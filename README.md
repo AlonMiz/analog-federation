@@ -87,12 +87,11 @@ await remoteNg.registerElement();
 // Then use <remote-ng-widget title="From Host"></remote-ng-widget>
 ```
 
-## Known Issues
+## Known Issue
 
-See [issues/WORKAROUNDS_SUMMARY.md](issues/WORKAROUNDS_SUMMARY.md) for details on:
+See [issues/WORKAROUNDS_SUMMARY.md](issues/WORKAROUNDS_SUMMARY.md) for details.
 
-1. **504 Outdated Optimize Dep** - Shared deps must be disabled in dev mode
-2. **AnalogJS SPA Fallback** - Custom middleware needed for remoteEntry.js
+**504 Outdated Optimize Dep** - Shared dependencies must be disabled in dev mode due to a bug in `@module-federation/vite`.
 
 ## Project Structure
 

@@ -49,7 +49,7 @@
     "@angular/compiler-cli": "~21.0.0",
     "@angular/language-service": "~21.0.0",
     "@eslint/js": "^9.8.0",
-    "@module-federation/vite": "^1.9.4",
+    "@module-federation/vite": "file:module-federation-vite-fork",
     "@nx/angular": "^22.3.3",
     "@nx/devkit": "22.3.3",
     "@nx/eslint": "22.3.3",

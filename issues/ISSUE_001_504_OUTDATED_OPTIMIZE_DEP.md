@@ -1,109 +1,112 @@
-# Bug Report: 504 Outdated Optimize Dep Errors with Shared Dependencies
+# GitHub Issue: 504 Outdated Optimize Dep Errors
 
-## Repository
-**@module-federation/vite** - https://github.com/module-federation/vite
+**Repository**: https://github.com/module-federation/vite
+**Issue Title**: `[Bug]: 504 Outdated Optimize Dep errors when using shared dependencies in dev mode`
 
-## Description
-When using `@module-federation/vite` with shared dependencies enabled in Vite dev server mode, requests to shared dependencies fail with "504 Outdated Optimize Dep" errors.
+---
 
-## Environment
-- **@module-federation/vite**: 1.9.4
-- **Vite**: 7.0.0
-- **Node.js**: 22.x
-- **OS**: macOS
+## Describe the bug
 
-## Steps to Reproduce
+When using `@module-federation/vite` with shared dependencies in dev mode, Vite throws "504 Outdated Optimize Dep" errors.
 
-1. Create an Nx monorepo with multiple apps using `@module-federation/vite`
-2. Configure shared dependencies in the federation config:
+**Root Cause**: The issue is in [`src/utils/normalizeOptimizeDeps.ts` line 17](https://github.com/module-federation/vite/blob/4307b7aa2f1b01b7f5b11cf1ece5fa7f9b8c83bc/src/utils/normalizeOptimizeDeps.ts#L17):
 
 ```typescript
-// vite.config.ts
-import { federation } from '@module-federation/vite';
-
-export default defineConfig({
-  plugins: [
-    federation({
-      name: 'remoteApp',
-      filename: 'remoteEntry.js',
-      exposes: {
-        './Component': './src/component.ts',
-      },
-      shared: {
-        react: { singleton: true },
-        'react-dom': { singleton: true },
-      },
-    }),
-  ],
-});
+// todo: fix this workaround
+optimizeDeps.force = true;
 ```
 
-3. Start the dev server: `npx vite`
-4. Load the app in browser
-5. Observe 504 errors in the network tab for shared dependencies
+The plugin sets `optimizeDeps.force = true`, which forces Vite to re-optimize dependencies on every server start. When combined with shared dependencies, this causes a race condition where the federation plugin receives a 504 error because the optimized dependency it was loading becomes "outdated".
 
-## Expected Behavior
-Shared dependencies should load correctly without errors.
-
-## Actual Behavior
-Requests to shared dependencies fail with:
-```
-504 (Outdated Optimize Dep)
-```
-
-The browser console shows errors like:
-```
-Failed to load module script: Expected a JavaScript module script but the server responded with a MIME type of "text/html".
-```
-
-## Root Cause Analysis
-
-The issue appears to be a race condition between Vite's dependency optimization and Module Federation's virtual modules:
-
-1. Vite pre-bundles dependencies into `.vite` cache during startup
-2. Module Federation creates virtual modules that reference shared dependencies
-3. When virtual modules are loaded, they trigger Vite to detect dependency changes
-4. Vite invalidates the old optimized deps before new ones are ready
-5. Requests during this window return 504 errors
-
-## Workaround
-
-Disable shared dependencies in dev mode:
-
+**Current Workaround**: Disable shared dependencies in dev mode:
 ```typescript
-export default defineConfig(({ command }) => {
-  const isDev = command === 'serve';
-
-  return {
-    plugins: [
-      federation({
-        name: 'remoteApp',
-        shared: isDev ? {} : {
-          react: { singleton: true },
-          'react-dom': { singleton: true },
-        },
-      }),
-    ],
-  };
-});
+shared: isDev ? {} : { /* shared deps */ }
 ```
 
-## Impact of Workaround
-- Each app loads its own copy of dependencies in dev mode (no sharing)
-- Increased memory usage during development
-- Production builds still share dependencies correctly
+## Version
+
+- `@module-federation/vite`: 1.9.4
+- `vite`: 7.0.0
+
+## Reproduction
+
+https://github.com/user/analog-federation (Nx monorepo with Angular + React remotes)
+
+Steps:
+1. Configure shared dependencies in federation config
+2. Run `vite dev`
+3. Observe 504 errors in console
+
+## Relevant log output
+
+```
+504 Outdated Optimize Dep
+```
+
+## Validations
+
+- [x] Read the docs.
+- [x] Read the common issues list.
+- [x] Check that there isn't already an issue that reports the same bug to avoid creating a duplicate.
+- [x] The provided reproduction is a minimal reproducible example of the bug.
+
+---
 
 ## Suggested Fix
 
-The federation plugin should:
-1. Register shared dependencies with Vite's `optimizeDeps.include` before optimization starts
-2. Use Vite's `server.warmup` API to pre-load shared modules
-3. Coordinate with Vite's optimization lifecycle to avoid race conditions
+Instead of always forcing re-optimization, the plugin should use a smarter invalidation strategy:
 
-## Related Issues
-- (Link to any related issues if found)
+### Option 1: Hash-based invalidation
+Only force re-optimization when the federation config actually changes:
 
-## Reproduction Repository
-https://github.com/[your-repo]/analog-federation
+```typescript
+// In normalizeOptimizeDeps.ts
+import { createHash } from 'crypto';
 
-See `issues/WORKAROUNDS_SUMMARY.md` for full context.
+function getFederationConfigHash(config: FederationConfig): string {
+  const configString = JSON.stringify({
+    name: config.name,
+    remotes: config.remotes,
+    exposes: config.exposes,
+    shared: config.shared,
+  });
+  return createHash('md5').update(configString).digest('hex');
+}
+
+// Instead of: optimizeDeps.force = true;
+// Check if config changed since last run
+const federationHash = getFederationConfigHash(federationConfig);
+if (hasFederationConfigChanged(federationHash)) {
+  optimizeDeps.force = true;
+  saveFederationConfigHash(federationHash);
+}
+```
+
+### Option 2: Use optimizeDeps.entries instead of force
+Pre-specify federation modules without forcing full re-optimization:
+
+```typescript
+// Don't force, instead explicitly include federation entries
+// optimizeDeps.force = true; // REMOVE THIS
+
+optimizeDeps.entries = [
+  ...(optimizeDeps.entries || []),
+  '**/remoteEntry.js',
+];
+
+// Include shared deps explicitly
+if (federationConfig.shared) {
+  optimizeDeps.include = [
+    ...(optimizeDeps.include || []),
+    ...Object.keys(federationConfig.shared),
+  ];
+}
+```
+
+---
+
+## To Create This Issue
+
+1. Go to: https://github.com/module-federation/vite/issues/new?template=bug_report.yml
+2. Copy the content above into the appropriate fields
+3. Submit the issue

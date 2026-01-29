@@ -47,3 +47,9 @@ vite.config.*.timestamp*
 
 # Module Federation temp files
 .__mf__temp
+
+
+module-federation-vite-fork
+.__mf__temp/host/localSharedImportMap.js
+.__mf__temp/remoteNg/localSharedImportMap.js
+.__mf__temp/remoteReact/localSharedImportMap.js

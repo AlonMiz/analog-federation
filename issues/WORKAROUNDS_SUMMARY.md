@@ -27,42 +27,6 @@ shared: isDev ? {} : { /* shared deps */ }
 
 ---
 
-## Issue 2: AnalogJS SPA Fallback Intercepts remoteEntry.js
-
-**Bug Report**: [ISSUE_002_REMOTE_ENTRY_SPA_FALLBACK.md](./ISSUE_002_REMOTE_ENTRY_SPA_FALLBACK.md)
-
-**Library**: `@analogjs/platform`
-
-**Problem**: AnalogJS's SPA routing intercepts requests to `/remoteEntry.js` and returns the index.html instead.
-
-**Workaround**: Custom middleware that rewrites `/remoteEntry.js` to the virtual module path:
-```typescript
-function serveRemoteEntry(): Plugin {
-  return {
-    name: 'serve-remote-entry',
-    enforce: 'pre',
-    configureServer(server) {
-      server.middlewares.stack.unshift({
-        route: '',
-        handle: (req, res, next) => {
-          if (req.url === '/remoteEntry.js' || req.url?.startsWith('/remoteEntry.js?')) {
-            req.url = '/@id/virtual:mf-REMOTE_ENTRY_ID';
-          }
-          next();
-        },
-      });
-    },
-  };
-}
-```
-
-**Files Modified**:
-- `remote-ng/vite.config.ts`
-
-**Note**: This workaround is only needed for AnalogJS apps, not for React apps.
-
----
-
 ## Configuration Notes (Not Bugs)
 
 ### Angular Widget Component

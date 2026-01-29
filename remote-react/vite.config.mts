@@ -7,9 +7,6 @@ import { federation } from '@module-federation/vite';
 import * as path from 'path';
 
 export default defineConfig(({ command }) => {
-  // In dev mode, don't share dependencies to avoid Vite cache conflicts
-  const isDev = command === 'serve';
-
   return {
     root: __dirname,
     cacheDir: '../node_modules/.vite/remote-react',
@@ -39,20 +36,16 @@ export default defineConfig(({ command }) => {
         exposes: {
           './mount': path.resolve(__dirname, 'src/mount.ts'),
         },
-        // WORKAROUND: Disable shared deps in dev mode to avoid 504 Outdated Optimize Dep errors
-        // See issues/ISSUE_001_504_OUTDATED_OPTIMIZE_DEP.md
-        shared: isDev
-          ? {}
-          : {
-              react: {
-                singleton: true,
-                requiredVersion: '^19.0.0',
-              },
-              'react-dom': {
-                singleton: true,
-                requiredVersion: '^19.0.0',
-              },
-            },
+        shared: {
+          react: {
+            singleton: true,
+            requiredVersion: '^19.0.0',
+          },
+          'react-dom': {
+            singleton: true,
+            requiredVersion: '^19.0.0',
+          },
+        },
       }),
       react(),
       nxViteTsPaths(),
