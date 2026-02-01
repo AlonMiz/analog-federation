@@ -2,7 +2,7 @@
 
 ## Status: FIXED ✅
 
-**Solution**: Create virtual module files in the `config` hook with `enforce: 'pre'` and add their import IDs to `optimizeDeps.include`.
+**Solution**: Create virtual module files in the `config` hook with `enforce: 'pre'` and add their loadShare import paths to `optimizeDeps.include`.
 
 ## The Problem
 
@@ -37,13 +37,15 @@ The plugin writes actual files to `node_modules/__mf__virtual/` instead of using
 
 ## The Solution
 
-### Option A: Create files in `config` hook with `enforce: 'pre'` ✅ IMPLEMENTED
+### Create files in `config` hook with `enforce: 'pre'` ✅ IMPLEMENTED
 
 The fix involves two key changes:
 
 1. **Create virtual module files EARLY** - In the `config` hook (before optimization starts) instead of `configResolved` (after optimization)
 
-2. **Add correct import IDs to `optimizeDeps.include`** - After creating the files, get their actual import IDs from the VirtualModule instances and add them to `optimizeDeps.include`
+2. **Add loadShare import paths to `optimizeDeps.include`** - After creating the files, get their actual import IDs from the VirtualModule instances and add them to `optimizeDeps.include`
+
+**Important**: Only add `loadShare` paths, NOT `prebuild` paths. The prebuild files are empty placeholders that get resolved via alias to the actual package. Adding them to `optimizeDeps.include` causes Vite to bundle the empty file, breaking module loading.
 
 ### Implementation Details
 
@@ -71,8 +73,8 @@ function createEarlyVirtualModulesPlugin(options: NormalizedModuleFederationOpti
         writePreBuildLibPath(key);
         addUsedShares(key);
         
-        // 4. Get actual import IDs and add to optimizeDeps.include
-        virtualModuleImportIds.push(getPreBuildLibImportId(key));
+        // 4. Only add loadShare paths to optimizeDeps.include
+        // NOTE: Do NOT add prebuild paths - they are empty placeholders
         virtualModuleImportIds.push(getLoadShareModulePath(key));
       }
 
@@ -90,17 +92,19 @@ function createEarlyVirtualModulesPlugin(options: NormalizedModuleFederationOpti
 
 1. **Files exist before optimization** - By creating files in `config` hook with `enforce: 'pre'`, they exist when Vite starts its optimization crawl
 
-2. **Vite knows about them** - By adding the import IDs to `optimizeDeps.include`, Vite includes them in the initial optimization
+2. **Vite knows about loadShare modules** - By adding the loadShare import IDs to `optimizeDeps.include`, Vite includes them in the initial optimization
 
-3. **No re-optimization needed** - Since all virtual modules are known upfront, Vite doesn't discover "new dependencies" and doesn't re-optimize
+3. **Prebuild files are resolved via alias** - The prebuild files are empty placeholders that get resolved to the actual package via the alias system in `pluginProxySharedModule_preBuild.ts`
 
-4. **Correct paths** - Using `getPreBuildLibImportId()` and `getLoadShareModulePath()` ensures we add the exact paths that Vite will encounter
+4. **No re-optimization needed** - Since loadShare modules are known upfront, Vite doesn't discover them as "new dependencies"
+
+5. **`holdUntilCrawlEnd = true`** - This setting in `normalizeOptimizeDeps.ts` ensures requests are held until optimization completes
 
 ## Files Modified
 
 1. [`module-federation-vite-fork/src/index.ts`](module-federation-vite-fork/src/index.ts) - Added `createEarlyVirtualModulesPlugin`
 2. [`module-federation-vite-fork/src/utils/VirtualModule.ts`](module-federation-vite-fork/src/utils/VirtualModule.ts) - Added `initVirtualModuleInfrastructure` function
-3. [`module-federation-vite-fork/src/utils/normalizeOptimizeDeps.ts`](module-federation-vite-fork/src/utils/normalizeOptimizeDeps.ts) - Hash-based cache invalidation
+3. [`module-federation-vite-fork/src/utils/normalizeOptimizeDeps.ts`](module-federation-vite-fork/src/utils/normalizeOptimizeDeps.ts) - Hash-based cache invalidation and `holdUntilCrawlEnd`
 
 ## Testing
 
@@ -115,7 +119,11 @@ This will:
 3. Build the fork
 4. Clear all caches
 5. Start servers
-6. Run Playwright tests
+6. Run Playwright tests that verify:
+   - No 504 errors
+   - No critical JavaScript errors
+   - Pages actually render (Angular/React apps visible)
+   - MFE loads successfully
 7. Report pass/fail
 
 ### Test Results
@@ -123,15 +131,32 @@ This will:
 ```
 Running 4 tests using 4 workers
 
-  ✓ host page loads without 504 errors
-  ✓ remote-ng page loads without 504 errors
-  ✓ remote-react page loads without 504 errors
-  ✓ host page with MFE loads without 504 errors
+=== Host Page Results ===
+Console errors: 0
+Network errors: 0
+✓ host page loads and renders correctly
+
+=== Remote-NG Page Results ===
+Console errors: 0
+Network errors: 0
+✓ remote-ng page loads and renders correctly
+
+=== Remote-React Page Results ===
+Console errors: 0
+Network errors: 0
+✓ remote-react page loads and renders correctly
+
+=== Host MFE Page Results ===
+Console errors: 0
+Network errors: 0
+[log] React remote mounted
+[log] Angular remote element registered
+✓ host page with MFE loads and renders correctly
 
 4 passed (12.0s)
 ```
 
-**3 consecutive passes confirmed.**
+**3 consecutive passes confirmed with comprehensive tests.**
 
 ## What We Tried Before (Failed Attempts)
 
@@ -142,10 +167,13 @@ Running 4 tests using 4 workers
 | 3 | Exclude virtual modules from optimization | ❌ | Virtual modules use CommonJS, need pre-bundling |
 | 4 | Move file creation to `configResolved` | ❌ | Still after `config` where `include` is set |
 | 5 | Create files early but don't add to include | ❌ | Files exist but Vite doesn't know about them |
+| 6 | Add prebuild paths to optimizeDeps.include | ❌ | Prebuild files are empty placeholders, causes "Class extends undefined" errors |
 
 ## Key Learnings
 
 1. **Timing is everything** - The `config` hook with `enforce: 'pre'` runs before other plugins' `config` hooks
 2. **Files must exist AND be declared** - Creating files is not enough; they must be in `optimizeDeps.include`
-3. **Use actual import IDs** - The paths must match exactly what Vite will encounter during import resolution
-4. **`normalizeModuleFederationOptions` runs before hooks** - This is called in `federation()` before returning plugins, so `getNormalizeModuleFederationOptions()` works in the `config` hook
+3. **Only add loadShare paths** - Prebuild files are empty placeholders resolved via alias, not actual modules
+4. **Use actual import IDs** - The paths must match exactly what Vite will encounter during import resolution
+5. **`normalizeModuleFederationOptions` runs before hooks** - This is called in `federation()` before returning plugins, so `getNormalizeModuleFederationOptions()` works in the `config` hook
+6. **`holdUntilCrawlEnd = true` helps** - This Vite option holds requests until optimization completes, reducing race conditions
