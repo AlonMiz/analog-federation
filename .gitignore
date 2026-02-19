@@ -48,8 +48,23 @@ vite.config.*.timestamp*
 # Module Federation temp files
 .__mf__temp
 
-
+# Module Federation fork (symlinked)
 module-federation-vite-fork
-.__mf__temp/host/localSharedImportMap.js
-.__mf__temp/remoteNg/localSharedImportMap.js
-.__mf__temp/remoteReact/localSharedImportMap.js
+
+# Generated MF types
+host/@mf-types
+
+# Logs
+logs/
+
+# Test results
+test-results/
+dist/
+
+# Internal development files
+FIX_PLAN.md
+ISSUE_REPORT.md
+PR_DESCRIPTION.md
+SUMMARY.md
+test-isolation.sh
+issues/

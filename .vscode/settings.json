@@ -1,3 +1,23 @@
 {
-  "terminal.integrated.defaultProfile.osx": null
+  "terminal.integrated.defaultProfile.osx": null,
+  "workbench.colorCustomizations": {
+    "activityBar.activeBackground": "#60d56e",
+    "activityBar.background": "#60d56e",
+    "activityBar.foreground": "#15202b",
+    "activityBar.inactiveForeground": "#15202b99",
+    "activityBarBadge.background": "#7568d7",
+    "activityBarBadge.foreground": "#e7e7e7",
+    "commandCenter.border": "#15202b99",
+    "sash.hoverBorder": "#60d56e",
+    "statusBar.background": "#38ca49",
+    "statusBar.foreground": "#15202b",
+    "statusBarItem.hoverBackground": "#2ca339",
+    "statusBarItem.remoteBackground": "#38ca49",
+    "statusBarItem.remoteForeground": "#15202b",
+    "titleBar.activeBackground": "#38ca49",
+    "titleBar.activeForeground": "#15202b",
+    "titleBar.inactiveBackground": "#38ca4999",
+    "titleBar.inactiveForeground": "#15202b99"
+  },
+  "peacock.color": "#38ca49"
 }

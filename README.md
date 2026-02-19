@@ -1,6 +1,6 @@
 # Nx Vite Module Federation Demo
 
-A working demonstration of Vite Module Federation across Angular (AnalogJS) and React applications in an Nx monorepo.
+A reproduction repo for the **504 Outdated Optimize Dep** error in `@module-federation/vite`, and a test harness for the fix ([PR #418](https://github.com/module-federation/vite/pull/418)).
 
 ## Architecture
 
@@ -27,8 +27,8 @@ A working demonstration of Vite Module Federation across Angular (AnalogJS) and 
 # Install dependencies
 npm install
 
-# Run all apps
-npx nx run-many --target=serve --projects=host,remote-ng,remote-react
+# Start all apps
+npm start
 
 # Or run individually
 npx nx serve host         # http://localhost:4200
@@ -38,6 +38,52 @@ npx nx serve remote-react # http://localhost:4202
 
 Then open http://localhost:4200/mfe to see both remotes loaded.
 
+## The 504 Problem
+
+When using `@module-federation/vite` in dev mode, Vite returns **504 (Outdated Optimize Dep)** errors for virtual module files under `node_modules/__mf__virtual/`. This happens because:
+
+1. The plugin creates virtual module files in `configResolved` (after Vite's optimization starts)
+2. Vite discovers these "new" files mid-optimization and triggers re-optimization
+3. In-flight requests for old optimized modules get a 504 response
+
+The existing workaround (`optimizeDeps.force = true`) forces re-optimization every time, creating race conditions.
+
+## Testing the Fix
+
+This repo uses a symlinked fork of `@module-federation/vite` with the fix applied.
+
+### Using the test script
+
+```bash
+# Run the automated 504 test (starts servers + runs Playwright tests)
+./test-504-fix.sh
+```
+
+### Manual testing
+
+```bash
+# 1. Start all servers
+npm start
+
+# 2. Wait ~30 seconds for all servers to be ready
+
+# 3. Run the Playwright tests
+npx playwright test host-e2e/src/test-504-fix.spec.ts --reporter=list
+```
+
+### What to expect
+
+With the fix applied, all 4 tests should pass:
+
+```
+✓ host page loads and renders correctly          — zero 504 errors
+✓ remote-ng page loads and renders correctly     — zero 504 errors
+✓ remote-react page loads and renders correctly  — zero 504 errors
+✓ host page with MFE loads and renders correctly — zero 504 errors
+```
+
+Without the fix, you'll see 504 errors in the browser network tab and the tests will fail.
+
 ## Ports
 
 | App | Port | Technology |
@@ -45,53 +91,6 @@ Then open http://localhost:4200/mfe to see both remotes loaded.
 | host | 4200 | Angular + AnalogJS |
 | remote-ng | 4201 | Angular + AnalogJS |
 | remote-react | 4202 | React + Vite |
-
-## Remote Entry URLs
-
-- Angular Remote: http://localhost:4201/remoteEntry.js
-- React Remote: http://localhost:4202/remoteEntry.js
-
-## How Federation Works
-
-### React Remote
-
-Exposes a `mount` function that renders a React component into a DOM element:
-
-```typescript
-// remote-react/src/mount.ts
-export function mount(el: HTMLElement, props?: { title?: string }): () => void
-```
-
-### Angular Remote
-
-Exposes a `registerElement` function that registers an Angular custom element:
-
-```javascript
-// remote-ng/src/element.js
-export async function registerElement(): Promise<void>
-// Registers <remote-ng-widget> custom element
-```
-
-### Host
-
-Consumes both remotes on the `/mfe` page:
-
-```typescript
-// Load React remote
-const { mount } = await import('remoteReact/mount');
-mount(document.getElementById('react-slot'), { title: 'From Host' });
-
-// Load Angular remote
-const remoteNg = await import('remoteNg/element');
-await remoteNg.registerElement();
-// Then use <remote-ng-widget title="From Host"></remote-ng-widget>
-```
-
-## Known Issue
-
-See [issues/WORKAROUNDS_SUMMARY.md](issues/WORKAROUNDS_SUMMARY.md) for details.
-
-**504 Outdated Optimize Dep** - Shared dependencies must be disabled in dev mode due to a bug in `@module-federation/vite`.
 
 ## Project Structure
 
@@ -111,7 +110,11 @@ analog-federation/
 │   │   ├── mount.ts          # Federation entry point
 │   │   └── app/app.tsx       # Widget component
 │   └── vite.config.mts
-└── issues/                   # Bug reports and workarounds
+├── host-e2e/                 # Playwright tests
+│   └── src/
+│       └── test-504-fix.spec.ts  # 504 error verification tests
+├── test-504-fix.sh           # Automated test runner
+└── module-federation-vite-fork/  # Symlinked fork with fix (gitignored)
 ```
 
 ## Technologies
@@ -122,3 +125,4 @@ analog-federation/
 - **Angular 21** + **AnalogJS** - Host and Angular remote
 - **React 19** - React remote
 - **Angular Elements** - Custom elements for Angular components
+- **Playwright** - E2E testing
